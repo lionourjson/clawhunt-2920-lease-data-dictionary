@@ -1,0 +1,22 @@
+field_name,label_zh,category,pg_type,python_type,nullable,default_value,sensitivity_level,enum_or_ref,constraints_and_notes
+id,主键ID,base,UUID,uuid.UUID,false,gen_random_uuid(),L1,,主键；全局唯一标识符（UUID v4）
+org_id,组织ID,base,UUID,uuid.UUID,false,,L2,ref:org.id,多租户组织隔离键；非空
+site_id,站点ID,base,UUID,uuid.UUID,false,,L2,ref:site.id,所属空间站点/园区ID；非空
+created_at,创建时间,base,TIMESTAMPTZ,datetime.datetime,false,CURRENT_TIMESTAMP,L1,,UTC时间戳；记录创建时间
+created_by,创建人ID,base,UUID,uuid.UUID,false,,L2,ref:user.id,创建该租约记录的操作人UUID
+updated_at,更新时间,base,TIMESTAMPTZ,datetime.datetime,false,CURRENT_TIMESTAMP,L1,,UTC时间戳；每次更新自动刷新
+deleted_at,软删除时间,base,TIMESTAMPTZ,datetime.datetime | None,true,NULL,L1,,软删除标记；NULL表示未删除，非NULL表示已软删除
+lease_no,租约编号,domain,VARCHAR(64),str,false,,L2,,同组织内唯一（配合deleted_at IS NULL）；示例：LSE-2026-0001
+tenant_company_id,租户企业ID,domain,UUID,uuid.UUID,false,,L2,ref:company.id（接口桩）,关联会员/租户企业对象主键
+contract_id,关联合同ID,domain,UUID,uuid.UUID,true,,L3,ref:contract.id（接口桩）,关联电子/纸质合同记录；草签或前置阶段可暂空，起租前建议补齐
+space_units,空间单元或工位清单,domain,JSONB,list[dict],false,[],L2,ref:space_unit.id（接口桩）,非空数组，元素含space_unit_id(UUID)/unit_code/area_sqm等；受同一工位同时间段排他占用约束
+start_date,起租日,domain,DATE,datetime.date,false,,L2,,租期起始日期（含当天）；必须满足 start_date <= end_date
+end_date,到期日,domain,DATE,datetime.date,false,,L2,,租期结束日期（含当天）；必须满足 end_date >= start_date
+monthly_rent_fen,月租金（分）,domain,BIGINT,int,false,0,L4,,金额一律以「分」存整数（禁止浮点）；CHECK (monthly_rent_fen >= 0)；敏感级L4（核心商业财务数据）
+deposit_fen,押金（分）,domain,BIGINT,int,false,0,L3,,金额一律以「分」存整数（禁止浮点）；CHECK (deposit_fen >= 0)
+rent_free_days,免租期（天）,domain,INTEGER,int,false,0,L3,,免租天数；非负整数 CHECK (rent_free_days >= 0)
+renewal_intent,续约意向,domain,VARCHAR(32),str,false,未知,L2,enum:未知|有意续约|不续约,续约跟进意向枚举；仅允许 未知/有意续约/不续约
+renewal_task_flags,续约任务生成标记,domain,JSONB,dict,false,"{""t60_generated"": false, ""t30_generated"": false}",L1,,记录到期前60天（T-60d）与30天（T-30d）续约任务生成状态及时间，用于幂等去重
+terminate_date,退租日期,domain,DATE,datetime.date | None,true,NULL,L2,,实际办理退租或提前解约生效日期；status=已退租 时必填
+terminate_reason_tag,退租原因标签,domain,VARCHAR(64),str | None,true,NULL,L2,ref:tag.churn_reason（流失原因标签）,引用统一标签字典中的「流失原因」标签编码；status=已退租 时必填
+status,租约状态,domain,VARCHAR(32),str,false,待起租,L2,enum:待起租|履约中|即将到期|已续约|已退租,租约生命周期状态枚举；共5个状态，详见生命周期与约束文档
